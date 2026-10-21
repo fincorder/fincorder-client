@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router-dom'
 import { CircleCheck, Menu, Sparkles } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { ChatComposer } from '../components/capture/ChatComposer'
+import { VoiceModeDialog } from '../components/capture/VoiceModeDialog'
 import { ConversationSidebar } from '../components/capture/ConversationSidebar'
 import { MessageBubble } from '../components/capture/MessageBubble'
 import { ApiError } from '../services/api/client'
-import { captureTransaction, confirmCapture, getConversationFinancialEvents, getConversationMessages, rejectCapture, saveCaptureDraft } from '../services/api/capture'
+import { captureTransaction, confirmCapture, getConversationFinancialEvents, getConversationMessages, rejectCapture, saveCaptureDraft, transcribeCaptureAudio } from '../services/api/capture'
 import { useAuth } from '../context/AuthContext'
 import { archiveConversation, createConversation, getConversations, updateConversation } from '../services/api/conversations'
-import type { CaptureMessage, TransactionProposal } from '../types/capture'
+import type { CaptureLanguage, CaptureMessage, CaptureResponse, TransactionProposal } from '../types/capture'
 import type { Conversation } from '../types/conversations'
 
 const ACTIVE_CONVERSATION_KEY = 'fincorder_active_conversation'
@@ -39,6 +40,8 @@ export function CapturePage() {
   const [isCreating, setIsCreating] = useState(false)
   const [isLoadingMessages, setIsLoadingMessages] = useState(false)
   const [isSending, setIsSending] = useState(false)
+  const [isVoiceModeOpen, setIsVoiceModeOpen] = useState(false)
+  const [voiceSessionId, setVoiceSessionId] = useState(0)
   const [proposalSubmittingId, setProposalSubmittingId] = useState<string>()
   const [error, setError] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -195,8 +198,8 @@ export function CapturePage() {
     }
   }
 
-  async function handleSend(content: string) {
-    if (isSending) return
+  async function handleSend(content: string, responseLanguage?: CaptureLanguage): Promise<CaptureResponse | null> {
+    if (isSending) return null
     const userMessage: CaptureMessage = { id: `user-${Date.now()}`, role: 'user', content }
     setMessages((current) => [...current, userMessage])
     setError('')
@@ -206,7 +209,7 @@ export function CapturePage() {
       const previous = requestRef.current
       const request = previous && previous.content === content && previous.conversationId === conversationId && previous.eventId === resumeEventId ? previous : { content, conversationId, eventId: resumeEventId, id: crypto.randomUUID() }
       requestRef.current = request
-      const response = await captureTransaction(content, conversationId, request.id, resumeEventId)
+      const response = await captureTransaction(content, conversationId, request.id, resumeEventId, responseLanguage)
       requestRef.current = null
       setRetryContent(undefined)
       setResumeEventId(undefined)
@@ -227,13 +230,14 @@ export function CapturePage() {
       if (!currentConversation || currentConversation.title === 'New Chat' || !currentConversation.title) {
         await updateConversation(resolvedConversationId, getConversationTitle(content)).catch(() => undefined)
       }
-      const latestConversations = await getConversations()
-      setConversations(latestConversations)
+      void getConversations().then(setConversations).catch(() => undefined)
+      return response
     } catch (requestError) {
       setRetryContent(content)
       const message = requestError instanceof ApiError ? requestError.message : 'I could not reach the Fincorder backend. Check that the API is running and try again.'
       setError(message)
       setMessages((current) => [...current, { id: `error-${Date.now()}`, role: 'assistant', content: 'I couldn\'t record that yet. Please check the connection and try again.' }])
+      return null
     } finally {
       setIsSending(false)
     }
@@ -249,6 +253,16 @@ export function CapturePage() {
     } catch (requestError) {
       setError(requestError instanceof ApiError ? requestError.message : 'Could not save draft.')
     } finally { setProposalSubmittingId(undefined) }
+  }
+
+  async function handleTranscribe(audio: File, language?: CaptureLanguage) {
+    const response = await transcribeCaptureAudio(audio, language)
+    return response.transcript
+  }
+
+  function openVoiceMode() {
+    setVoiceSessionId((session) => session + 1)
+    setIsVoiceModeOpen(true)
   }
 
   return (
@@ -284,10 +298,11 @@ export function CapturePage() {
               </div>
             </div>
 
-            <div className="shrink-0 pt-4"><div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400"><span>{user?.review_transactions === false ? 'Automatic capture' : 'Review before saving'}</span>{resumeEventId && <button type="button" onClick={() => setResumeEventId(undefined)} className="font-bold text-orange-500">Replying to selected draft · Start something new</button>}</div>{retryContent && <button type="button" disabled={isSending} onClick={() => void handleSend(retryContent)} className="mb-2 text-xs font-bold text-orange-500">Retry last message</button>}<ChatComposer disabled={isSending || isLoadingMessages || Boolean(proposalSubmittingId)} onSend={handleSend} />{error && <p className="mt-2 flex items-center gap-1.5 px-2 text-xs font-semibold text-red-500"><CircleCheck size={13} className="rotate-45" /> {error}</p>}</div>
+            <div className="shrink-0 pt-4"><div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400"><span>{user?.review_transactions === false ? 'Automatic capture' : 'Review before saving'}</span>{resumeEventId && <button type="button" onClick={() => setResumeEventId(undefined)} className="font-bold text-orange-500">Replying to selected draft · Start something new</button>}</div>{retryContent && <button type="button" disabled={isSending} onClick={() => void handleSend(retryContent)} className="mb-2 text-xs font-bold text-orange-500">Retry last message</button>}<ChatComposer disabled={isSending || isLoadingMessages || Boolean(proposalSubmittingId)} onSend={handleSend} onTranscribe={handleTranscribe} onVoiceMode={openVoiceMode} />{error && <p className="mt-2 flex items-center gap-1.5 px-2 text-xs font-semibold text-red-500"><CircleCheck size={13} className="rotate-45" /> {error}</p>}</div>
           </main>
         </div>
       </section>
+      <VoiceModeDialog key={voiceSessionId} isOpen={isVoiceModeOpen} onClose={() => setIsVoiceModeOpen(false)} onTranscribe={handleTranscribe} onSend={handleSend} />
     </AppShell>
   )
 }

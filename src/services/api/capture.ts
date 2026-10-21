@@ -1,5 +1,5 @@
 ﻿import { apiRequest } from './client'
-import type { CaptureResponse, ConfirmCaptureResponse, ReviewEventPage, TransactionProposal } from '../../types/capture'
+import type { CaptureLanguage, CaptureResponse, ConfirmCaptureResponse, ReviewEventPage, TransactionProposal } from '../../types/capture'
 
 interface ConversationMessageResponse {
   id: string
@@ -16,7 +16,7 @@ interface FinancialEventResponse {
   revision: number
 }
 
-export function captureTransaction(message: string, conversationId?: string, requestId: string = crypto.randomUUID(), financialEventId?: string) {
+export function captureTransaction(message: string, conversationId?: string, requestId: string = crypto.randomUUID(), financialEventId?: string, responseLanguage?: CaptureLanguage) {
   return apiRequest<CaptureResponse>('/capture', {
     method: 'POST',
     body: JSON.stringify({
@@ -24,8 +24,16 @@ export function captureTransaction(message: string, conversationId?: string, req
       conversation_id: conversationId ?? null,
       request_id: requestId,
       financial_event_id: financialEventId ?? null,
+      response_language: responseLanguage ?? null,
     }),
   })
+}
+
+export function transcribeCaptureAudio(file: File, language: CaptureLanguage = 'auto') {
+  const formData = new FormData()
+  formData.append('file', file)
+  if (language !== 'auto') formData.append('language', language)
+  return apiRequest<{ transcript: string }>('/capture/transcribe', { method: 'POST', body: formData })
 }
 
 export function getConversationMessages(conversationId: string) {
