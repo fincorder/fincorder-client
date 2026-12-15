@@ -1,10 +1,11 @@
 import { apiRequest } from './client'
-import type { CaptureLanguage, CaptureResponse, ConfirmCaptureResponse, ReviewEventPage, TransactionProposal } from '../../types/capture'
+import type { AnswerCard, CaptureLanguage, CaptureResponse, ConfirmCaptureResponse, ReviewEventPage, TransactionProposal } from '../../types/capture'
 
 interface ConversationMessageResponse {
   id: string
   role: string
   content: string
+  card?: AnswerCard | null
 }
 
 interface FinancialEventResponse {

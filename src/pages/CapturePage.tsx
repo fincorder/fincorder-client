@@ -17,7 +17,7 @@ const ACTIVE_CONVERSATION_KEY = 'fincorder_active_conversation'
 const PAGE_SIZE = 30
 const LOAD_OLDER_THRESHOLD = 160
 
-const EXAMPLES = ['Spent 45 on lunch today', 'Lent Rahul 500 yesterday', 'Got my salary of 8,000', 'Paid 1,200 rent from my bank account']
+const EXAMPLES = ['Spent 45 on lunch today', 'Lent Rahul 500 yesterday', 'How much did I spend this month?', 'Who owes me money?']
 
 type ScrollIntent = { kind: 'bottom'; smooth: boolean } | { kind: 'keep'; height: number; top: number } | null
 
@@ -40,6 +40,7 @@ async function loadMessagePage(conversationId: string, before?: string): Promise
         id: message.id,
         role: message.role as CaptureMessage['role'],
         content: message.content,
+        card: message.card,
         ...(event ? { proposal: event.extracted_data?.transactions, financialEventId: event.id, captureStatus: event.status, revision: event.revision } : {}),
       }
     })
@@ -267,12 +268,14 @@ export function CapturePage() {
       localStorage.setItem(ACTIVE_CONVERSATION_KEY, resolvedConversationId)
       scrollIntent.current = { kind: 'bottom', smooth: true }
       setMessages((current) => [
-        ...current.map((item) => item.financialEventId === response.financial_event_id ? { ...item, proposal: undefined, financialEventId: undefined, captureStatus: undefined } : item),
+        ...current.map((item) => response.financial_event_id && item.financialEventId === response.financial_event_id ? { ...item, proposal: undefined, financialEventId: undefined, captureStatus: undefined } : item),
         {
           id: response.assistant_message_id ?? `assistant-${Date.now()}`,
           role: 'assistant',
           content: response.assistant_message,
-          proposal: response.proposed_transactions, financialEventId: response.financial_event_id, captureStatus: response.status, revision: response.revision,
+          ...(response.kind === 'answer'
+            ? { card: response.card }
+            : { proposal: response.proposed_transactions, financialEventId: response.financial_event_id ?? undefined, captureStatus: response.status, revision: response.revision }),
         },
       ])
 
@@ -349,8 +352,8 @@ export function CapturePage() {
 
               {isEmpty && (
                 <div className="flex flex-1 flex-col items-center justify-center pb-10 text-center">
-                  <h2 className="text-2xl font-semibold tracking-tight">{firstName ? `Hi ${firstName}, what did you spend on?` : 'What did you spend on?'}</h2>
-                  <p className="mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">Write it the way you'd text a friend, in English, Hindi, Tamil, Urdu or Arabic. I'll turn it into a transaction.</p>
+                  <h2 className="text-2xl font-semibold tracking-tight">{firstName ? `Hi ${firstName}, what happened today?` : 'What happened today?'}</h2>
+                  <p className="mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">Tell me what you spent, lent or received, or ask about your money. English, Hindi, Tamil, Urdu or Arabic all work.</p>
                   <div className="mt-6 flex max-w-lg flex-wrap justify-center gap-2">
                     {EXAMPLES.map((example) => <button key={example} type="button" disabled={isSending} onClick={() => void handleSend(example)} className="rounded-full border border-zinc-200 px-3.5 py-1.5 text-[13px] text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">{example}</button>)}
                   </div>

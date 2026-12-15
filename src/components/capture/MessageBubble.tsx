@@ -1,4 +1,5 @@
 import type { CaptureMessage, TransactionProposal } from '../../types/capture'
+import { AnswerCard } from './AnswerCard'
 import { TransactionProposalCard } from './TransactionProposalCard'
 
 interface MessageBubbleProps {
@@ -28,6 +29,7 @@ export function MessageBubble({ message, isLatest = false, onConfirmProposal, on
   return (
     <div className={['flex flex-col items-start', isLatest ? 'animate-message-in' : ''].join(' ')}>
       <div className="max-w-[92%] whitespace-pre-wrap break-words text-[15px] leading-relaxed text-zinc-800 dark:text-zinc-200">{message.content}</div>
+      {message.card && <AnswerCard card={message.card} />}
       {message.proposal?.length && eventId && onConfirmProposal && onRejectProposal ? (
         <TransactionProposalCard
           key={`${eventId}:${message.revision}:${message.captureStatus}`}

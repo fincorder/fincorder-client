@@ -22,10 +22,22 @@ export interface TransactionProposal {
   direction: TransactionDirection | null
 }
 
+/** Data shown under an answer to a question. Built by the server from exact tool results. */
+export type AnswerCard =
+  | { kind: 'summary'; title: string; period: CardPeriod; filters?: Record<string, string>; rows: { currency: string; spent: string; income: string; count: number; change_percent: number | null; previous_label: string | null; categories: { label: string; amount: string; share: number }[] }[] }
+  | { kind: 'people'; title: string; owed_to_you: CardBalance[]; you_owe: CardBalance[]; totals: { currency: string; owed_to_you: string; you_owe: string }[] }
+  | { kind: 'transactions'; title: string; period: CardPeriod; count: number; totals: { currency: string; money_out: string; money_in: string }[]; items: CardTransaction[] }
+  | { kind: 'trend'; title: string; period: CardPeriod; currency: string; granularity: 'day' | 'week' | 'month'; bars: { period: string; spent: string }[]; total: string }
+
+export interface CardPeriod { label: string; from: string | null; to: string | null }
+export interface CardBalance { person: string; currency: string; amount: string }
+export interface CardTransaction { date: string; description: string | null; type: string; direction: 'debit' | 'credit'; amount: string; currency: string; category: string | null; account: string; person: string | null }
+
 export interface CaptureMessage {
   id: string
   role: MessageRole
   content: string
+  card?: AnswerCard | null
   proposal?: TransactionProposal[]
   financialEventId?: string
   captureStatus?: string
@@ -33,10 +45,11 @@ export interface CaptureMessage {
 }
 
 export interface CaptureResponse {
+  kind?: 'capture' | 'answer'
   conversation_id: string
   message_id: string
   assistant_message_id: string | null
-  financial_event_id: string
+  financial_event_id: string | null
   status: string
   assistant_message: string
   needs_clarification: boolean
@@ -45,6 +58,7 @@ export interface CaptureResponse {
   proposed_transactions: TransactionProposal[]
   revision: number
   transaction_ids: string[]
+  card?: AnswerCard | null
 }
 
 export interface ConfirmCaptureResponse {
