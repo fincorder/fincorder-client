@@ -1,4 +1,4 @@
-﻿import { apiRequest } from './client'
+import { apiRequest } from './client'
 import type { CaptureLanguage, CaptureResponse, ConfirmCaptureResponse, ReviewEventPage, TransactionProposal } from '../../types/capture'
 
 interface ConversationMessageResponse {
@@ -36,12 +36,21 @@ export function transcribeCaptureAudio(file: File, language: CaptureLanguage = '
   return apiRequest<{ transcript: string }>('/capture/transcribe', { method: 'POST', body: formData })
 }
 
-export function getConversationMessages(conversationId: string) {
-  return apiRequest<ConversationMessageResponse[]>(`/conversations/${conversationId}/messages`)
+/** Newest `limit` messages (oldest-first), optionally only those older than `before`. */
+export function getConversationMessages(conversationId: string, options: { limit?: number; before?: string } = {}) {
+  const query = new URLSearchParams()
+  if (options.limit) query.set('limit', String(options.limit))
+  if (options.before) query.set('before', options.before)
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return apiRequest<ConversationMessageResponse[]>(`/conversations/${conversationId}/messages${suffix}`)
 }
 
-export function getConversationFinancialEvents(conversationId: string) {
-  return apiRequest<FinancialEventResponse[]>(`/financial-events/conversation/${conversationId}`)
+/** Financial events for a conversation, limited to the given assistant messages when provided. */
+export function getConversationFinancialEvents(conversationId: string, messageIds?: string[]) {
+  const query = new URLSearchParams()
+  messageIds?.forEach((id) => query.append('message_id', id))
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  return apiRequest<FinancialEventResponse[]>(`/financial-events/conversation/${conversationId}${suffix}`)
 }
 
 export function getReviewEvents(params: { search?: string; month?: string; limit?: number; offset?: number } = {}) {

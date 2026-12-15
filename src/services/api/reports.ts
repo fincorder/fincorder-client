@@ -19,7 +19,7 @@ export function getReportOptions() {
   return apiRequest<ReportOptions>('/reports/options')
 }
 
-export async function exportReport(view: ReportName, filters: ReportFilters, filename = view) {
+export async function exportReport(view: ReportName, filters: ReportFilters, filename: string = view) {
   const token = localStorage.getItem('fincorder_access_token')
   const response = await fetch(`${API_URL}/reports/export?view=${view}&${query(filters)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},

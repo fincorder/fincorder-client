@@ -30,28 +30,33 @@ const SPEECH_LANGUAGES: Record<Exclude<CaptureLanguage, 'auto'>, string> = {
   hi: 'hi-IN',
   ta: 'ta-IN',
   ur: 'ur-PK',
+  ar: 'ar-AE',
 }
 
 function inferLanguage(text: string): CaptureLanguage {
   if (/[\u0900-\u097f]/.test(text)) return 'hi'
   if (/[\u0b80-\u0bff]/.test(text)) return 'ta'
-  if (/[\u0600-\u06ff]/.test(text)) return 'ur'
+  // Urdu and Arabic share a script; these letters only occur in Urdu.
+  if (/[\u0679\u0688\u0691\u06ba\u06be\u06c1\u06d2]/.test(text)) return 'ur'
+  if (/[\u0600-\u06ff]/.test(text)) return 'ar'
   return 'auto'
 }
 
 function responseForSpeech(response: CaptureResponse | null, language: CaptureLanguage) {
   const selected = language === 'auto' ? inferLanguage(response?.assistant_message ?? '') : language
-  if (!response) return selected === 'hi' ? 'मैं समझ नहीं पाया। कृपया फिर से कोशिश करें।' : selected === 'ta' ? 'என்னால் புரிந்துகொள்ள முடியவில்லை. மீண்டும் முயற்சிக்கவும்.' : selected === 'ur' ? 'میں سمجھ نہیں سکا۔ براہ کرم دوبارہ کوشش کریں۔' : "I couldn't finish that. Please try again."
+  if (!response) return selected === 'hi' ? 'मैं समझ नहीं पाया। कृपया फिर से कोशिश करें।' : selected === 'ta' ? 'என்னால் புரிந்துகொள்ள முடியவில்லை. மீண்டும் முயற்சிக்கவும்.' : selected === 'ur' ? 'میں سمجھ نہیں سکا۔ براہ کرم دوبارہ کوشش کریں۔' : selected === 'ar' ? 'لم أتمكن من الفهم. يرجى المحاولة مرة أخرى.' : "I couldn't finish that. Please try again."
   if (response.needs_clarification) return response.assistant_message
   if (response.awaiting_confirmation) {
     if (selected === 'hi') return 'लेन-देन समीक्षा के लिए तैयार है। कृपया चैट में प्रस्ताव देखें और पुष्टि करें।'
     if (selected === 'ta') return 'பரிவர்த்தனை மதிப்பாய்வுக்குத் தயாராக உள்ளது. அரட்டையில் உள்ள முன்மொழிவைப் பார்த்து உறுதிப்படுத்துங்கள்.'
     if (selected === 'ur') return 'لین دین جائزے کے لیے تیار ہے۔ براہ کرم چیٹ میں تجویز دیکھ کر تصدیق کریں۔'
+    if (selected === 'ar') return 'المعاملة جاهزة للمراجعة. يرجى مراجعة الاقتراح في المحادثة وتأكيده.'
     return "I've prepared that transaction for review. Please check the proposal in the chat and confirm it there."
   }
   if (response.status === 'completed' && selected !== 'auto') {
     if (selected === 'hi') return 'लेन-देन सफलतापूर्वक सेव हो गया।'
     if (selected === 'ta') return 'பரிவர்த்தனை வெற்றிகரமாகச் சேமிக்கப்பட்டது.'
+    if (selected === 'ar') return 'تم حفظ المعاملة بنجاح.'
     return 'لین دین کامیابی سے محفوظ ہو گیا ہے۔'
   }
   return response.assistant_message
@@ -236,7 +241,7 @@ export function VoiceModeDialog({ isOpen, onClose, onTranscribe, onSend }: Voice
       if (!activeRef.current) return
       const message = turnError instanceof Error ? turnError.message : 'Voice capture failed. Please try again.'
       setError(message)
-      speak(language === 'hi' ? 'रिकॉर्डिंग समझ नहीं आई। कृपया फिर से बोलें।' : language === 'ta' ? 'பதிவைப் புரிந்துகொள்ள முடியவில்லை. மீண்டும் பேசவும்.' : language === 'ur' ? 'ریکارڈنگ سمجھ نہیں آئی۔ براہ کرم دوبارہ بولیں۔' : "I couldn't understand that recording. Please try again.")
+      speak(language === 'hi' ? 'रिकॉर्डिंग समझ नहीं आई। कृपया फिर से बोलें।' : language === 'ta' ? 'பதிவைப் புரிந்துகொள்ள முடியவில்லை. மீண்டும் பேசவும்.' : language === 'ur' ? 'ریکارڈنگ سمجھ نہیں آئی۔ براہ کرم دوبارہ بولیں۔' : language === 'ar' ? 'لم أفهم التسجيل. يرجى التحدث مرة أخرى.' : "I couldn't understand that recording. Please try again.")
     }
   }
 
@@ -274,43 +279,43 @@ export function VoiceModeDialog({ isOpen, onClose, onTranscribe, onSend }: Voice
   }[phase]
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="voice-mode-title">
-      <section className="relative flex min-h-[min(640px,88dvh)] w-full max-w-xl flex-col items-center overflow-hidden rounded-[2rem] border border-slate-200 bg-[#fffdfa] px-6 py-7 text-center shadow-2xl shadow-slate-950/30 dark:border-slate-700 dark:bg-[#0d1a2c] sm:px-10 sm:py-9">
-        <button type="button" onClick={onClose} aria-label="Close voice mode" className="absolute right-5 top-5 grid size-10 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white"><X size={19} /></button>
-        <div className="mt-8 grid size-28 place-items-center rounded-full bg-orange-500/10 ring-1 ring-orange-500/20 dark:bg-orange-500/15">
-          <div className={`grid size-20 place-items-center rounded-full bg-orange-500 text-white shadow-xl shadow-orange-500/25 ${phase === 'listening' ? 'animate-pulse-soft' : ''}`}>
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="voice-mode-title">
+      <section className="relative flex min-h-[min(600px,88dvh)] w-full max-w-md flex-col items-center overflow-hidden rounded-3xl bg-white px-6 py-7 text-center shadow-2xl dark:bg-zinc-900 sm:px-8">
+        <button type="button" onClick={onClose} aria-label="Close voice mode" className="icon-btn absolute right-4 top-4 size-9 rounded-full"><X size={19} /></button>
+        <div className="mt-10 grid size-28 place-items-center rounded-full bg-zinc-100 dark:bg-zinc-800">
+          <div className={`grid size-20 place-items-center rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 ${phase === 'listening' ? 'animate-pulse-soft' : ''}`}>
             {phase === 'starting' || phase === 'transcribing' || phase === 'thinking' ? <LoaderCircle size={32} className="animate-spin" /> : phase === 'speaking' ? <AudioLines size={34} /> : <Mic size={32} />}
           </div>
         </div>
-        <p className="mt-7 text-[10px] font-bold uppercase tracking-[0.22em] text-orange-500">hands-free capture</p>
-        <h2 id="voice-mode-title" className="mt-2 text-3xl font-bold tracking-[-0.06em] text-slate-950 dark:text-white">Voice mode</h2>
-        <p aria-live="polite" className="mt-3 text-sm font-medium text-slate-500 dark:text-slate-400">{status}</p>
+                <h2 id="voice-mode-title" className="mt-7 text-xl font-semibold tracking-tight">Voice mode</h2>
+        <p aria-live="polite" className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">{status}</p>
 
-        <label className="mt-5 flex items-center gap-3 rounded-xl border border-slate-200 bg-white/80 px-4 py-2.5 text-left dark:border-slate-700 dark:bg-slate-900/50">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Language</span>
-          <select value={language} onChange={(event) => setLanguage(event.target.value as CaptureLanguage)} disabled={phase !== 'listening' && phase !== 'error'} className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-slate-800 outline-none dark:text-slate-100">
+        <label className="mt-5 flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-left dark:border-zinc-700">
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">Language</span>
+          <select value={language} onChange={(event) => setLanguage(event.target.value as CaptureLanguage)} disabled={phase !== 'listening' && phase !== 'error'} className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none dark:bg-zinc-900">
             <option value="auto">Auto detect</option>
             <option value="hi">हिन्दी · Hindi</option>
             <option value="ta">தமிழ் · Tamil</option>
             <option value="ur">اردو · Urdu</option>
+            <option value="ar">العربية · Arabic</option>
           </select>
         </label>
 
         <div className="my-8 flex h-10 items-center justify-center gap-1.5" aria-hidden="true">
-          {Array.from({ length: 9 }, (_, index) => <span key={index} className={`w-1 rounded-full bg-orange-500 transition-all ${phase === 'listening' || phase === 'speaking' ? 'animate-pulse-soft' : ''}`} style={{ height: `${12 + ((index * 13) % 25)}px`, animationDelay: `${index * 90}ms` }} />)}
+          {Array.from({ length: 9 }, (_, index) => <span key={index} className={`w-1 rounded-full bg-zinc-300 transition-all dark:bg-zinc-600 ${phase === 'listening' || phase === 'speaking' ? 'animate-pulse-soft' : ''}`} style={{ height: `${12 + ((index * 13) % 25)}px`, animationDelay: `${index * 90}ms` }} />)}
         </div>
 
         <div className="w-full flex-1 space-y-4 text-left">
-          {heardText && <div className="rounded-2xl border border-slate-200 bg-white/80 p-4 dark:border-slate-700 dark:bg-slate-900/50"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">you said</p><p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-200">{heardText}</p></div>}
-          {replyText && <div className="rounded-2xl border border-orange-200/70 bg-orange-50/70 p-4 dark:border-orange-500/20 dark:bg-orange-500/5"><p className="text-[10px] font-bold uppercase tracking-[0.15em] text-orange-500">fincorder</p><p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-200">{replyText}</p></div>}
+          {heardText && <div className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-md bg-zinc-100 px-4 py-2.5 dark:bg-zinc-800"><p className="sr-only">You said</p><p className="text-sm leading-6">{heardText}</p></div>}
+          {replyText && <div className="max-w-[90%]"><p className="sr-only">Fincorder</p><p className="text-sm leading-6 text-zinc-700 dark:text-zinc-200">{replyText}</p></div>}
         </div>
 
-        {error && <p role="alert" className="mt-4 w-full rounded-xl bg-red-50 px-4 py-3 text-left text-xs font-medium text-red-600 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+        {error && <p role="alert" className="alert-error mt-4 w-full text-left">{error}</p>}
         <div className="mt-6 flex w-full flex-col gap-3 sm:flex-row">
-          {phase === 'speaking' && <button type="button" onClick={() => { window.speechSynthesis.cancel(); void startListening() }} className="flex-1 rounded-xl border border-orange-200 px-4 py-3 text-sm font-bold text-orange-600 transition hover:bg-orange-50 dark:border-orange-500/30 dark:text-orange-300 dark:hover:bg-orange-500/10">Interrupt & listen</button>}
-          <button type="button" onClick={onClose} className="flex-1 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200">End voice mode</button>
+          {phase === 'speaking' && <button type="button" onClick={() => { window.speechSynthesis.cancel(); void startListening() }} className="btn btn-secondary h-10 flex-1">Interrupt</button>}
+          <button type="button" onClick={onClose} className="btn btn-primary h-10 flex-1">End</button>
         </div>
-        <p className="mt-4 max-w-sm text-[10px] leading-5 text-slate-400">Voice is transcribed for capture. The transaction still follows your review setting, and you can end the session at any time.</p>
+        <p className="mt-4 max-w-sm text-xs leading-5 text-zinc-400">Transactions still follow your review setting.</p>
       </section>
     </div>
   )

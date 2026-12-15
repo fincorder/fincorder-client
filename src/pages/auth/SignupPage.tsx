@@ -1,16 +1,40 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { AuthShell } from '../../components/auth/AuthShell'
 import { TextField } from '../../components/ui/TextField'
 import { ApiError } from '../../services/api/client'
 import { register } from '../../services/api/auth'
 import { useAuth } from '../../context/AuthContext'
 
+const CURRENCIES = [
+  ['AED', 'AED · UAE dirham'],
+  ['INR', 'INR · Indian rupee'],
+  ['SAR', 'SAR · Saudi riyal'],
+  ['USD', 'USD · US dollar'],
+  ['EUR', 'EUR · Euro'],
+  ['GBP', 'GBP · British pound'],
+] as const
+
+function browserTimezone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone } catch { return undefined }
+}
+
+function guessCurrency(timezone?: string) {
+  if (timezone === 'Asia/Dubai' || timezone === 'Asia/Muscat') return 'AED'
+  if (timezone === 'Asia/Riyadh') return 'SAR'
+  if (timezone === 'Asia/Kolkata' || timezone === 'Asia/Calcutta') return 'INR'
+  if (timezone?.startsWith('Europe/London')) return 'GBP'
+  if (timezone?.startsWith('Europe/')) return 'EUR'
+  if (timezone?.startsWith('America/')) return 'USD'
+  return 'INR'
+}
+
 export function SignupPage() {
   const navigate = useNavigate()
   const { signIn } = useAuth()
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [confirmPassword, setConfirmPassword] = useState('')
+  const [timezone] = useState(browserTimezone); const [currency, setCurrency] = useState(() => guessCurrency(browserTimezone()))
   const [error, setError] = useState(''); const [isLoading, setIsLoading] = useState(false)
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -19,7 +43,7 @@ export function SignupPage() {
     if (password !== confirmPassword) { setError('The passwords do not match.'); return }
     setIsLoading(true)
     try {
-      await register({ name, email, password })
+      await register({ name, email, password, currency, timezone })
       await signIn({ email, password })
       navigate('/app')
     } catch (requestError) { setError(requestError instanceof ApiError ? requestError.message : 'Unable to connect to Fincorder.') }
@@ -27,16 +51,21 @@ export function SignupPage() {
   }
 
   return (
-    <AuthShell eyebrow="start your workspace" title="Make money make sense." description="Create your personal finance workspace in less than a minute.">
+    <AuthShell title="Create your account" description="Takes less than a minute." footer={<>Already have an account? <Link className="font-medium text-zinc-900 underline underline-offset-2 dark:text-white" to="/login">Sign in</Link></>}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <TextField id="name" label="Your name" type="text" placeholder="John Doe" value={name} onChange={(event) => setName(event.target.value)} required autoComplete="name" />
-        <TextField id="signup-email" label="Email address" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" />
+        <TextField id="name" label="Name" type="text" value={name} onChange={(event) => setName(event.target.value)} required autoComplete="name" autoFocus />
+        <TextField id="signup-email" label="Email" type="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" />
         <TextField id="signup-password" label="Password" type="password" placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="new-password" />
-        <TextField id="confirm-password" label="Confirm password" type="password" placeholder="Repeat your password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required autoComplete="new-password" />
-        {error && <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold leading-5 text-red-600 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
-        <button disabled={isLoading} className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 text-sm font-bold text-white shadow-lg shadow-orange-500/20 transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-60">{isLoading ? <LoaderCircle className="animate-spin" size={17} /> : <>Create workspace <ArrowRight size={17} /></>}</button>
+        <TextField id="confirm-password" label="Confirm password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required autoComplete="new-password" />
+        <div>
+          <label htmlFor="signup-currency" className="label">Main currency</label>
+          <select id="signup-currency" value={currency} onChange={(event) => setCurrency(event.target.value)} className="field">
+            {CURRENCIES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select>
+        </div>
+        {error && <p role="alert" className="alert-error">{error}</p>}
+        <button disabled={isLoading} className="btn btn-primary h-10 w-full">{isLoading ? <LoaderCircle className="animate-spin" size={16} /> : 'Create account'}</button>
       </form>
-      <p className="mt-8 text-center text-sm text-slate-500 dark:text-slate-400">Already have an account? <Link className="font-bold text-orange-500 hover:text-orange-600" to="/login">Sign in</Link></p>
     </AuthShell>
   )
 }

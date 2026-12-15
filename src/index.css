@@ -1,10 +1,18 @@
-﻿@import "tailwindcss";
+﻿@import "@fontsource-variable/inter";
+@import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-accent: #e8590c;
+  --color-accent-soft: #fff4ec;
+}
+
 :root {
-  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  color: #172033;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  color: #18181b;
   background: #ffffff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -12,21 +20,56 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+.dark:root, :root.dark { color: #f4f4f5; background: #0b0b0d; }
+
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; margin: 0; }
 body { min-width: 320px; }
-button, input { font: inherit; }
-::selection { color: #ffffff; background: #f97316; }
+button, input, select, textarea { font: inherit; }
+::selection { color: #ffffff; background: #e8590c; }
+
+/* Shared building blocks. Pages compose these instead of repeating long class lists. */
+@layer components {
+  .surface { @apply rounded-2xl border border-zinc-200/80 bg-white dark:border-zinc-800 dark:bg-zinc-900/60; }
+  .muted { @apply text-zinc-500 dark:text-zinc-400; }
+  .money { font-variant-numeric: tabular-nums; }
+
+  .btn { @apply inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white; }
+  .btn-secondary { @apply border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800; }
+  .btn-ghost { @apply text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100; }
+  .btn-danger { @apply bg-red-600 text-white hover:bg-red-700; }
+  .icon-btn { @apply grid size-8 shrink-0 place-items-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100; }
+
+  .field { @apply h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-900/5 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-500 dark:focus:ring-white/5; }
+  .field-sm { @apply h-9 w-auto pr-8 text-[13px]; }
+  .label { @apply mb-1.5 block text-[13px] font-medium text-zinc-700 dark:text-zinc-300; }
+
+  .chip { @apply inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300; }
+  .segmented { @apply inline-flex rounded-lg bg-zinc-100 p-0.5 dark:bg-zinc-800/80; }
+  .segment { @apply rounded-md px-3 py-1.5 text-[13px] font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100; }
+  .segment-active { @apply bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-white; }
+
+  .alert-error { @apply rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300; }
+  .alert-success { @apply rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300; }
+
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
+  .dark .scroll-thin { scrollbar-color: #3f3f46 transparent; }
+}
 
 @keyframes fincorder-message-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes fincorder-pulse {
-  0%, 100% { opacity: 0.35; transform: scale(0.92); }
-  50% { opacity: 1; transform: scale(1); }
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
 }
 
-.animate-message-in { animation: fincorder-message-in 260ms ease-out both; }
-.animate-pulse-soft { animation: fincorder-pulse 1.4s ease-in-out infinite; }
+.animate-message-in { animation: fincorder-message-in 200ms ease-out both; }
+.animate-pulse-soft { animation: fincorder-pulse 1.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-message-in, .animate-pulse-soft { animation: none; }
+}

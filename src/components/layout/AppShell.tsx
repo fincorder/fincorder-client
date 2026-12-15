@@ -1,51 +1,78 @@
 import type { ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
-import { BarChart3, CheckCheck, List, MessageCircle, UserRound } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
+import { BarChart3, Inbox, MessageSquare, ReceiptText } from 'lucide-react'
 import { BrandMark } from '../brand/BrandMark'
 import { useAuth } from '../../context/AuthContext'
+import { initials } from '../../lib/format'
+
+const navItems = [
+  { to: '/app', label: 'Chat', icon: MessageSquare, end: true },
+  { to: '/app/transactions', label: 'Transactions', icon: ReceiptText, end: false },
+  { to: '/app/review', label: 'Review', icon: Inbox, end: false },
+  { to: '/app/insights', label: 'Insights', icon: BarChart3, end: false },
+]
+
+function Avatar({ size = 'size-7' }: { size?: string }) {
+  const { user } = useAuth()
+  return (
+    <span className={`${size} grid shrink-0 place-items-center overflow-hidden rounded-full bg-zinc-200 text-[11px] font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200`}>
+      {user?.avatar_url ? <img src={user.avatar_url} alt="" className="size-full object-cover" /> : initials(user?.name)}
+    </span>
+  )
+}
 
 interface AppShellProps { children: ReactNode }
 
+/** Desktop: slim left sidebar. Mobile: top bar + bottom tabs. Pages own their own scrolling. */
 export function AppShell({ children }: AppShellProps) {
   const { user } = useAuth()
-  const initials = user?.name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase() ?? 'FC'
-  const avatar = user?.avatar_url
-
   return (
-    <main className="min-h-screen w-full bg-[#fffdfa] text-slate-900 dark:bg-[#08111f] dark:text-white">
-      <div className="mx-auto flex min-h-screen w-full flex-col">
-        <header className="flex h-20 shrink-0 items-center justify-between border-b border-slate-200/80 px-5 sm:px-8 lg:px-12 dark:border-slate-800/80">
-          <BrandMark />
-          <span className="hidden text-xs font-semibold text-slate-400 sm:inline">personal workspace</span>
+    <div className="flex h-svh w-full bg-white text-zinc-900 dark:bg-[#0b0b0d] dark:text-zinc-100">
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-zinc-200/80 px-3 py-4 md:flex dark:border-zinc-800">
+        <Link to="/app" className="px-2 pb-6"><BrandMark /></Link>
+        <nav className="flex flex-col gap-0.5">
+          {navItems.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => ['flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors', isActive ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white' : 'text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100'].join(' ')}>
+              <Icon size={17} strokeWidth={1.8} /> {label}
+            </NavLink>
+          ))}
+        </nav>
+        <NavLink to="/app/profile" className={({ isActive }) => ['mt-auto flex items-center gap-2.5 rounded-lg px-2 py-2 transition-colors', isActive ? 'bg-zinc-100 dark:bg-zinc-800' : 'hover:bg-zinc-50 dark:hover:bg-zinc-900'].join(' ')}>
+          <Avatar />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium">{user?.name}</span>
+            <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">Settings</span>
+          </span>
+        </NavLink>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200/80 px-4 md:hidden dark:border-zinc-800">
+          <Link to="/app"><BrandMark /></Link>
+          <Link to="/app/profile" aria-label="Settings"><Avatar size="size-8" /></Link>
         </header>
-        <div className="min-h-0 flex-1">{children}</div>
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/90 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl dark:border-slate-800/90 dark:bg-[#0b1728]/90 sm:px-8">
-          <div className="mx-auto grid w-full max-w-4xl grid-cols-5 items-end gap-1">
-            <NavLink to="/app/reports" className={({ isActive }) => ['group flex flex-col items-center gap-1.5 text-[10px] font-bold tracking-wide transition', isActive ? 'text-orange-500' : 'text-slate-400 hover:text-orange-500 dark:text-slate-500 dark:hover:text-orange-400'].join(' ')}>
-              <span className="grid size-9 place-items-center rounded-xl bg-slate-100 text-slate-500 transition group-hover:-translate-y-0.5 dark:bg-slate-800 dark:text-slate-300"><BarChart3 size={18} /></span>
-              <span>Reports</span>
+        <main className="min-h-0 flex-1 overflow-y-auto scroll-thin">{children}</main>
+        <nav className="grid shrink-0 grid-cols-4 border-t border-zinc-200/80 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-zinc-800 dark:bg-[#0b0b0d]">
+          {navItems.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => ['flex flex-col items-center gap-1 py-2 text-[11px] font-medium transition-colors', isActive ? 'text-zinc-900 dark:text-white' : 'text-zinc-400 dark:text-zinc-500'].join(' ')}>
+              <Icon size={20} strokeWidth={1.8} /> {label}
             </NavLink>
-            <NavLink to="/app/transactions" className={({ isActive }) => ['group flex flex-col items-center gap-1.5 text-[10px] font-bold tracking-wide transition', isActive ? 'text-orange-500' : 'text-slate-400 hover:text-orange-500 dark:text-slate-500 dark:hover:text-orange-400'].join(' ')}>
-              <span className="grid size-9 place-items-center rounded-xl bg-slate-100 text-slate-500 transition group-hover:-translate-y-0.5 dark:bg-slate-800 dark:text-slate-300"><List size={18} /></span>
-              <span>Transactions</span>
-            </NavLink>
-            <NavLink to="/app" className={({ isActive }) => ['group flex flex-col items-center gap-1.5 text-[10px] font-bold tracking-wide transition', '-mt-7', isActive ? 'text-orange-500' : 'text-slate-400 hover:text-orange-500 dark:text-slate-500 dark:hover:text-orange-400'].join(' ')}>
-              <span className="grid size-14 place-items-center rounded-2xl bg-orange-500 text-white shadow-xl shadow-orange-500/30 transition group-hover:-translate-y-0.5"><MessageCircle size={23} strokeWidth={2.2} /></span>
-              <span>Capture</span>
-            </NavLink>
-            <NavLink to="/app/review" className={({ isActive }) => ['group flex flex-col items-center gap-1.5 text-[10px] font-bold tracking-wide transition', isActive ? 'text-orange-500' : 'text-slate-400 hover:text-orange-500 dark:text-slate-500 dark:hover:text-orange-400'].join(' ')}>
-              <span className="grid size-9 place-items-center rounded-xl bg-slate-100 text-slate-500 transition group-hover:-translate-y-0.5 dark:bg-slate-800 dark:text-slate-300"><CheckCheck size={18} /></span>
-              <span>Review</span>
-            </NavLink>
-            <NavLink to="/app/profile" className={({ isActive }) => ['group flex flex-col items-center gap-1.5 text-[10px] font-bold tracking-wide transition', isActive ? 'text-orange-500' : 'text-slate-400 hover:text-orange-500 dark:text-slate-500 dark:hover:text-orange-400'].join(' ')}>
-              <span className="grid size-9 place-items-center rounded-xl bg-slate-100 text-[10px] font-black text-slate-500 transition group-hover:-translate-y-0.5 dark:bg-slate-800 dark:text-slate-300">
-                {avatar ? <img src={avatar} alt="Your profile" className="size-full rounded-xl object-cover" /> : user ? initials : <UserRound size={18} />}
-              </span>
-              <span>Profile</span>
-            </NavLink>
-          </div>
+          ))}
         </nav>
       </div>
-    </main>
+    </div>
+  )
+}
+
+/** Standard page heading: title, optional one-line description, actions on the right. */
+export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3 pb-6">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+        {description && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
   )
 }

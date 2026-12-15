@@ -1,5 +1,5 @@
 export type MessageRole = 'user' | 'assistant'
-export type CaptureLanguage = 'auto' | 'hi' | 'ta' | 'ur'
+export type CaptureLanguage = 'auto' | 'hi' | 'ta' | 'ur' | 'ar'
 
 export type TransactionOperation = 'create' | 'update' | 'delete'
 export type TransactionType = 'expense' | 'income' | 'transfer' | 'lend' | 'borrow' | 'repayment'

@@ -2,7 +2,7 @@ import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
 function AuthLoading() {
-  return <main className="grid min-h-screen place-items-center bg-[#fffdfa] text-orange-500 dark:bg-[#08111f]"><div className="size-8 animate-spin rounded-full border-2 border-orange-500/20 border-t-orange-500" /></main>
+  return <main className="grid min-h-screen place-items-center bg-white dark:bg-[#0b0b0d]"><div className="size-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-900 dark:border-zinc-700 dark:border-t-white" /></main>
 }
 
 export function ProtectedRoute() {

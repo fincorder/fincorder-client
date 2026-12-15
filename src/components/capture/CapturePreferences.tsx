@@ -1,11 +1,21 @@
 import { useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 
+function Row({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-4">
+      <div className="min-w-0"><p className="text-sm font-medium">{title}</p><p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">{description}</p></div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  )
+}
+
 export function CapturePreferences() {
   const { user, savePreferences } = useAuth()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const reviewEnabled = user?.review_transactions !== false
+  const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
   async function update(preferences: { review_transactions?: boolean; timezone?: string }) {
     setSaving(true)
@@ -14,25 +24,24 @@ export function CapturePreferences() {
     catch { setError('Could not save your preference. Please try again.') }
     finally { setSaving(false) }
   }
-  return <div className="mt-5 space-y-3 rounded-2xl border border-orange-200 p-4 dark:border-orange-500/25">
-    <p className="text-xs font-black text-slate-800 dark:text-slate-100">Transaction capture</p>
-    <div className="flex items-start gap-3 text-xs text-slate-600 dark:text-slate-300">
+
+  return <>
+    <Row title="Review before saving" description={reviewEnabled ? 'You confirm each transaction before it is saved.' : 'Clear transactions save automatically. Unclear ones still ask you.'}>
       <button
         type="button"
         role="switch"
         aria-checked={reviewEnabled}
-        aria-label="Review transactions before saving"
+        aria-label="Review before saving"
         disabled={saving}
         onClick={() => void update({ review_transactions: !reviewEnabled })}
-        className={['relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full p-1 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-orange-500/15 disabled:cursor-not-allowed disabled:opacity-60', reviewEnabled ? 'bg-orange-500' : 'bg-slate-300 dark:bg-slate-700'].join(' ')}
+        className={['relative inline-flex h-6 w-10 items-center rounded-full p-0.5 transition-colors disabled:opacity-60', reviewEnabled ? 'bg-zinc-900 dark:bg-white' : 'bg-zinc-200 dark:bg-zinc-700'].join(' ')}
       >
-        <span className={['size-4 rounded-full bg-white shadow-sm transition-transform duration-200', reviewEnabled ? 'translate-x-5' : 'translate-x-0'].join(' ')} />
+        <span className={['size-5 rounded-full bg-white shadow-sm transition-transform dark:bg-zinc-900', reviewEnabled ? 'translate-x-4' : 'translate-x-0'].join(' ')} />
       </button>
-      <span><span className="font-bold">Review before saving</span><span className="mt-1 block leading-5">{reviewEnabled ? 'Review and edit each proposal before applying it.' : 'AI automatically adds, updates and archives transactions. Incomplete requests still ask for details.'}</span></span>
-    </div>
-    <p className="text-[11px] text-slate-500 dark:text-slate-400">Existing pending proposals still need your confirmation.</p>
-    <p className="text-[11px] text-slate-500 dark:text-slate-400">Date timezone: {user?.timezone ?? 'UTC'}</p>
-    <button type="button" disabled={saving} onClick={() => void update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })} className="text-xs font-bold text-orange-600 disabled:opacity-50 dark:text-orange-300">Use this device’s timezone</button>
-    {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
-  </div>
+    </Row>
+    <Row title="Timezone" description={`Used to understand “today” and “yesterday”. Currently ${user?.timezone ?? 'UTC'}.`}>
+      {user?.timezone !== deviceTimezone && <button type="button" disabled={saving} onClick={() => void update({ timezone: deviceTimezone })} className="btn btn-secondary h-8">Use {deviceTimezone}</button>}
+    </Row>
+    {error && <p role="alert" className="alert-error">{error}</p>}
+  </>
 }

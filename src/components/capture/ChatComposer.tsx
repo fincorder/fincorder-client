@@ -1,4 +1,4 @@
-import { ArrowUp, AudioLines, LoaderCircle, Mic, Paperclip, Square } from 'lucide-react'
+import { ArrowUp, AudioLines, LoaderCircle, Mic, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 interface ChatComposerProps {
@@ -129,21 +129,19 @@ export function ChatComposer({ disabled = false, onSend, onTranscribe, onVoiceMo
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-transparent p-2 transition focus-within:border-orange-300 focus-within:ring-4 focus-within:ring-orange-500/10 dark:border-slate-700 dark:bg-transparent dark:focus-within:border-orange-500/60">
-      <textarea ref={textareaRef} value={value} rows={1} disabled={disabled} onChange={(event) => { setValue(event.target.value); event.currentTarget.style.height = 'auto'; event.currentTarget.style.height = String(Math.min(event.currentTarget.scrollHeight, 132)) + 'px' }} onKeyDown={handleKeyDown} placeholder="Tell me what happened..." className="max-h-32 min-h-11 w-full resize-none bg-transparent px-3 py-2.5 text-sm leading-6 text-slate-900 outline-none placeholder:text-slate-400 disabled:opacity-50 dark:text-white dark:placeholder:text-slate-500" />
-      <div className="flex items-center justify-between px-1 pb-1">
-        <div className="flex items-center gap-1">
-          <button type="button" disabled aria-label="Upload receipt coming soon" className="grid size-9 place-items-center rounded-xl text-slate-400 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-slate-800"><Paperclip size={17} /></button>
-          <button type="button" disabled={disabled || isTranscribing} onClick={() => isRecording ? stopRecording() : void startRecording()} aria-label={isRecording ? 'Stop voice recording' : 'Record transaction by voice'} className={`grid size-9 place-items-center rounded-xl transition disabled:cursor-not-allowed disabled:opacity-50 ${isRecording ? 'animate-pulse bg-red-500 text-white' : 'text-slate-400 hover:bg-slate-100 hover:text-orange-500 dark:hover:bg-slate-800'}`}>
-            {isTranscribing ? <LoaderCircle size={17} className="animate-spin" /> : isRecording ? <Square size={14} fill="currentColor" /> : <Mic size={17} />}
+    <div className="rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-sm transition focus-within:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:focus-within:border-zinc-600">
+      <textarea ref={textareaRef} value={value} rows={1} disabled={disabled} onChange={(event) => { setValue(event.target.value); event.currentTarget.style.height = 'auto'; event.currentTarget.style.height = String(Math.min(event.currentTarget.scrollHeight, 160)) + 'px' }} onKeyDown={handleKeyDown} placeholder="Spent 120 on groceries…" aria-label="Message" className="max-h-40 min-h-11 w-full resize-none bg-transparent px-3 py-2.5 text-[15px] leading-6 text-zinc-900 outline-none placeholder:text-zinc-400 disabled:opacity-50 dark:text-white dark:placeholder:text-zinc-500" />
+      <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
+        <div className="flex min-w-0 items-center gap-0.5">
+          <button type="button" disabled={disabled || isTranscribing} onClick={() => isRecording ? stopRecording() : void startRecording()} aria-label={isRecording ? 'Stop recording' : 'Dictate'} title={isRecording ? 'Stop recording' : 'Dictate'} className={isRecording ? 'grid size-8 place-items-center rounded-lg bg-red-500 text-white' : 'icon-btn'}>
+            {isTranscribing ? <LoaderCircle size={16} className="animate-spin" /> : isRecording ? <Square size={12} fill="currentColor" /> : <Mic size={16} />}
           </button>
-          <button type="button" disabled={disabled || isTranscribing || isRecording} onClick={onVoiceMode} aria-label="Start voice mode" title="Voice mode" className="grid size-9 place-items-center rounded-xl text-slate-400 transition hover:bg-orange-50 hover:text-orange-500 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-orange-500/10"><AudioLines size={17} /></button>
-          {(isRecording || isTranscribing) && <span aria-live="polite" className="pl-1 text-xs font-medium text-slate-500 dark:text-slate-400">{isRecording ? `Recording ${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}` : 'Transcribing…'}</span>}
-          <span className="hidden pl-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 sm:inline">shift + enter for a new line</span>
+          <button type="button" disabled={disabled || isTranscribing || isRecording} onClick={onVoiceMode} aria-label="Voice conversation" title="Voice conversation" className="icon-btn"><AudioLines size={16} /></button>
+          {(isRecording || isTranscribing) && <span aria-live="polite" className="truncate pl-1 text-xs text-zinc-500 dark:text-zinc-400">{isRecording ? `Recording ${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}` : 'Transcribing…'}</span>}
         </div>
-        <button type="button" onClick={submit} disabled={disabled || isRecording || isTranscribing || !value.trim()} aria-label="Send message" className="grid size-9 place-items-center rounded-xl bg-orange-500 text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={18} strokeWidth={2.5} /></button>
+        <button type="button" onClick={submit} disabled={disabled || isRecording || isTranscribing || !value.trim()} aria-label="Send" className="grid size-8 place-items-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 disabled:bg-zinc-200 disabled:text-zinc-400 dark:bg-white dark:text-zinc-900 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-600"><ArrowUp size={16} strokeWidth={2.4} /></button>
       </div>
-      {voiceError && <p role="alert" className="px-2 pb-1 text-xs font-medium text-red-500">{voiceError}</p>}
+      {voiceError && <p role="alert" className="px-3 pb-1.5 text-xs text-red-600 dark:text-red-400">{voiceError}</p>}
     </div>
   )
 }
