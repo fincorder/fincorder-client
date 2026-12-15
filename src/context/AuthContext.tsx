@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { getMe, login as loginRequest, logout as logoutRequest, removeAvatar as removeAvatarRequest, updateProfile, uploadAvatar } from '../services/api/auth'
-import type { AuthSession, AuthUser, LoginPayload } from '../types/auth'
+import type { AuthSession, AuthUser, LoginPayload, ReplyLanguage } from '../types/auth'
 
 export const ACCESS_TOKEN_KEY = 'fincorder_access_token'
 export const USER_KEY = 'fincorder_user'
@@ -13,7 +13,7 @@ interface AuthContextValue {
   saveProfile: (name: string) => Promise<void>
   saveAvatar: (file: File) => Promise<void>
   removeAvatar: () => Promise<void>
-  savePreferences: (preferences: { review_transactions?: boolean; timezone?: string }) => Promise<void>
+  savePreferences: (preferences: { review_transactions?: boolean; timezone?: string; reply_language?: ReplyLanguage }) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  async function savePreferences(preferences: { review_transactions?: boolean; timezone?: string }) {
+  async function savePreferences(preferences: { review_transactions?: boolean; timezone?: string; reply_language?: ReplyLanguage }) {
     const updated = await updateProfile(undefined, preferences)
     persistUser(updated)
     setUser(updated)

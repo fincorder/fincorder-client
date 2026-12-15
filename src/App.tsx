@@ -10,6 +10,7 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/auth/RouteGuards'
 const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })))
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage })))
 const ReviewPage = lazy(() => import('./pages/ReviewPage').then((m) => ({ default: m.ReviewPage })))
+const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })))
 const InsightsPage = lazy(() => import('./pages/InsightsPage').then((m) => ({ default: m.InsightsPage })))
 
 function PageFallback() {
@@ -32,6 +33,7 @@ function App() {
               <Route path="/app/profile" element={<ProfilePage />} />
               <Route path="/app/transactions" element={<TransactionsPage />} />
               <Route path="/app/review" element={<ReviewPage />} />
+              <Route path="/app/plan" element={<PlanPage />} />
               <Route path="/app/insights" element={<InsightsPage />} />
               <Route path="/app/reports/*" element={<Navigate to="/app/insights" replace />} />
             </Route>

@@ -1,6 +1,8 @@
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react'
 import { formatDay, formatMoney } from '../../lib/format'
 import type { AnswerCard as Card } from '../../types/capture'
+import { ActionCard, AffordCard, BudgetList, GoalCard } from '../agent/AgentCards'
+import { CapabilityGroups } from './ChatHome'
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -118,5 +120,13 @@ export function AnswerCard({ card }: { card: Card }) {
   if (card.kind === 'people') return <PeopleCard card={card} />
   if (card.kind === 'transactions') return <TransactionsCard card={card} />
   if (card.kind === 'trend') return <TrendCard card={card} />
+  if (card.kind === 'budgets') return <Shell title={card.title}><BudgetList rows={card.rows} /></Shell>
+  if (card.kind === 'goal') return <Shell title="Savings goal"><GoalCard goal={card} /></Shell>
+  if (card.kind === 'afford') return <AffordCard data={card} />
+  if (card.kind === 'capabilities') return <div className="mt-3 w-full max-w-2xl"><CapabilityGroups groups={card.groups} /></div>
+  if (card.kind === 'proposal') {
+    const { action_id: id, action_kind: kind, title, ...payload } = card
+    return <ActionCard compact action={{ id, kind, title, body: '', status: 'pending', payload, created_at: '' }} />
+  }
   return null
 }

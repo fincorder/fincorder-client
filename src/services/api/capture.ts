@@ -77,3 +77,23 @@ export function rejectCapture(financialEventId: string) {
 export function saveCaptureDraft(financialEventId: string, transactions: TransactionProposal[], revision: number) {
   return apiRequest<ConfirmCaptureResponse>(`/capture/${financialEventId}/draft`, { method: 'PATCH', body: JSON.stringify({ transactions, revision }) })
 }
+
+export interface FillDraftResponse {
+  financial_event_id: string
+  status: string
+  assistant_message: string
+  revision: number
+  missing_fields: string[]
+  proposed_transactions: TransactionProposal[]
+  transaction_ids: string[]
+}
+
+/** Fill one missing account, category or person on a draft from a tap (no AI call). */
+export function fillDraft(financialEventId: string, field: 'account' | 'category' | 'person', value: string, revision: number) {
+  return apiRequest<FillDraftResponse>(`/capture/${financialEventId}/fill`, { method: 'POST', body: JSON.stringify({ field, value, revision }) })
+}
+
+/** Undo a just-saved entry: archives the transactions it created. */
+export function undoCapture(financialEventId: string) {
+  return apiRequest<ConfirmCaptureResponse>(`/capture/${financialEventId}/undo`, { method: 'POST' })
+}

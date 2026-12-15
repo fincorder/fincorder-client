@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { BarChart3, Inbox, MessageSquare, ReceiptText } from 'lucide-react'
+import { BarChart3, Inbox, MessageSquare, ReceiptText, Target } from 'lucide-react'
 import { BrandMark } from '../brand/BrandMark'
 import { useAuth } from '../../context/AuthContext'
 import { initials } from '../../lib/format'
+import { getInbox } from '../../services/api/agent'
 
 const navItems = [
   { to: '/app', label: 'Chat', icon: MessageSquare, end: true },
   { to: '/app/transactions', label: 'Transactions', icon: ReceiptText, end: false },
+  { to: '/app/plan', label: 'Plan', icon: Target, end: false },
   { to: '/app/review', label: 'Review', icon: Inbox, end: false },
   { to: '/app/insights', label: 'Insights', icon: BarChart3, end: false },
 ]
@@ -24,8 +26,27 @@ function Avatar({ size = 'size-7' }: { size?: string }) {
 interface AppShellProps { children: ReactNode }
 
 /** Desktop: slim left sidebar. Mobile: top bar + bottom tabs. Pages own their own scrolling. */
+/** Pending agent actions, for the Plan badge. Refreshes when the inbox changes anywhere. */
+function usePendingActions() {
+  const [pending, setPending] = useState(0)
+  useEffect(() => {
+    let active = true
+    const refresh = () => { void getInbox(false).then((inbox) => { if (active) setPending(inbox.pending) }).catch(() => undefined) }
+    refresh()
+    window.addEventListener('fincorder:inbox', refresh)
+    return () => { active = false; window.removeEventListener('fincorder:inbox', refresh) }
+  }, [])
+  return pending
+}
+
+function Badge({ count }: { count: number }) {
+  if (!count) return null
+  return <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white">{count > 9 ? '9+' : count}</span>
+}
+
 export function AppShell({ children }: AppShellProps) {
   const { user } = useAuth()
+  const pending = usePendingActions()
   return (
     <div className="flex h-svh w-full bg-white text-zinc-900 dark:bg-[#0b0b0d] dark:text-zinc-100">
       <aside className="hidden w-56 shrink-0 flex-col border-r border-zinc-200/80 px-3 py-4 md:flex dark:border-zinc-800">
@@ -34,6 +55,7 @@ export function AppShell({ children }: AppShellProps) {
           {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => ['flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors', isActive ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white' : 'text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100'].join(' ')}>
               <Icon size={17} strokeWidth={1.8} /> {label}
+              {to === '/app/plan' && <Badge count={pending} />}
             </NavLink>
           ))}
         </nav>
@@ -52,10 +74,11 @@ export function AppShell({ children }: AppShellProps) {
           <Link to="/app/profile" aria-label="Settings"><Avatar size="size-8" /></Link>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto scroll-thin">{children}</main>
-        <nav className="grid shrink-0 grid-cols-4 border-t border-zinc-200/80 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-zinc-800 dark:bg-[#0b0b0d]">
+        <nav className="grid shrink-0 grid-cols-5 border-t border-zinc-200/80 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-zinc-800 dark:bg-[#0b0b0d]">
           {navItems.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive }) => ['flex flex-col items-center gap-1 py-2 text-[11px] font-medium transition-colors', isActive ? 'text-zinc-900 dark:text-white' : 'text-zinc-400 dark:text-zinc-500'].join(' ')}>
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => ['relative flex flex-col items-center gap-1 py-2 text-[11px] font-medium transition-colors', isActive ? 'text-zinc-900 dark:text-white' : 'text-zinc-400 dark:text-zinc-500'].join(' ')}>
               <Icon size={20} strokeWidth={1.8} /> {label}
+              {to === '/app/plan' && pending > 0 && <span className="absolute right-[calc(50%-18px)] top-1.5 size-2 rounded-full bg-accent" />}
             </NavLink>
           ))}
         </nav>

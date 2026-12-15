@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
+import { REPLY_LANGUAGES, type ReplyLanguage } from '../../types/auth'
 
 function Row({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return (
@@ -16,8 +17,9 @@ export function CapturePreferences() {
   const [error, setError] = useState('')
   const reviewEnabled = user?.review_transactions !== false
   const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const replyLanguage = user?.reply_language ?? 'en'
 
-  async function update(preferences: { review_transactions?: boolean; timezone?: string }) {
+  async function update(preferences: { review_transactions?: boolean; timezone?: string; reply_language?: ReplyLanguage }) {
     setSaving(true)
     setError('')
     try { await savePreferences(preferences) }
@@ -26,7 +28,15 @@ export function CapturePreferences() {
   }
 
   return <>
-    <Row title="Review before saving" description={reviewEnabled ? 'You confirm each transaction before it is saved.' : 'Clear transactions save automatically. Unclear ones still ask you.'}>
+    <div className="py-4">
+      <p className="text-sm font-medium">Reply language</p>
+      <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">The agent always answers in this language. You can write in English, Hindi or Arabic, including Hindi or Arabic typed in English letters.</p>
+      <div className="segmented mt-3 flex w-full max-w-md" role="radiogroup" aria-label="Reply language">
+        {REPLY_LANGUAGES.map((option) => <button key={option.id} type="button" role="radio" aria-checked={replyLanguage === option.id} disabled={saving} onClick={() => void update({ reply_language: option.id })} className={['segment flex-1', replyLanguage === option.id ? 'segment-active' : ''].join(' ')}>{option.label}</button>)}
+      </div>
+      <p className="mt-2 text-xs text-zinc-400" dir="auto">e.g. “{REPLY_LANGUAGES.find((option) => option.id === replyLanguage)?.example}”</p>
+    </div>
+    <Row title="Review before saving" description={reviewEnabled ? 'You confirm each transaction before it is saved.' : 'Clear entries save right away, with an Undo button. Unclear ones still ask you.'}>
       <button
         type="button"
         role="switch"

@@ -1,5 +1,7 @@
+import type { ActionKind, BudgetRow, GoalProgress } from './agent'
 export type MessageRole = 'user' | 'assistant'
-export type CaptureLanguage = 'auto' | 'hi' | 'ta' | 'ur' | 'ar'
+/** Transcription hint for voice: which language the recording is in ('auto' lets it detect). */
+export type CaptureLanguage = 'auto' | 'en' | 'hi' | 'ar'
 
 export type TransactionOperation = 'create' | 'update' | 'delete'
 export type TransactionType = 'expense' | 'income' | 'transfer' | 'lend' | 'borrow' | 'repayment'
@@ -28,6 +30,11 @@ export type AnswerCard =
   | { kind: 'people'; title: string; owed_to_you: CardBalance[]; you_owe: CardBalance[]; totals: { currency: string; owed_to_you: string; you_owe: string }[] }
   | { kind: 'transactions'; title: string; period: CardPeriod; count: number; totals: { currency: string; money_out: string; money_in: string }[]; items: CardTransaction[] }
   | { kind: 'trend'; title: string; period: CardPeriod; currency: string; granularity: 'day' | 'week' | 'month'; bars: { period: string; spent: string }[]; total: string }
+  | { kind: 'budgets'; title: string; rows: BudgetRow[] }
+  | ({ kind: 'goal'; title: string } & GoalProgress)
+  | { kind: 'afford'; title: string; verdict: string; amount: string; currency: string; steps: string[]; [key: string]: unknown }
+  | { kind: 'proposal'; action_id: string; action_kind: ActionKind; title: string; [key: string]: unknown }
+  | { kind: 'capabilities'; title: string; groups: { group: string; description: string; examples: string[] }[] }
 
 export interface CardPeriod { label: string; from: string | null; to: string | null }
 export interface CardBalance { person: string; currency: string; amount: string }
@@ -38,6 +45,7 @@ export interface CaptureMessage {
   role: MessageRole
   content: string
   card?: AnswerCard | null
+  missingFields?: string[]
   proposal?: TransactionProposal[]
   financialEventId?: string
   captureStatus?: string

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AudioLines, LoaderCircle, Mic, X } from 'lucide-react'
 import type { CaptureLanguage, CaptureResponse } from '../../types/capture'
+import { REPLY_LANGUAGES, type ReplyLanguage } from '../../types/auth'
+import { useAuth } from '../../context/AuthContext'
 
 type VoicePhase = 'starting' | 'listening' | 'transcribing' | 'thinking' | 'speaking' | 'error'
 
@@ -8,7 +10,7 @@ interface VoiceModeDialogProps {
   isOpen: boolean
   onClose: () => void
   onTranscribe: (audio: File, language: CaptureLanguage) => Promise<string>
-  onSend: (message: string, language: CaptureLanguage) => Promise<CaptureResponse | null>
+  onSend: (message: string) => Promise<CaptureResponse | null>
 }
 
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024
@@ -26,39 +28,22 @@ function transcriptFile(blob: Blob) {
   return new File([blob], `voice-turn.${extension}`, { type: blob.type || 'audio/webm' })
 }
 
-const SPEECH_LANGUAGES: Record<Exclude<CaptureLanguage, 'auto'>, string> = {
-  hi: 'hi-IN',
-  ta: 'ta-IN',
-  ur: 'ur-PK',
-  ar: 'ar-AE',
+// The voice speaks the user's chosen reply language. Hinglish is Latin script, so an
+// English (India) voice reads it more naturally than a Hindi one.
+const SPEECH_LANGUAGES: Record<ReplyLanguage, string> = { en: 'en-IN', hi: 'hi-IN', 'hi-Latn': 'en-IN', ar: 'ar-AE' }
+
+const PHRASES: Record<ReplyLanguage, { failed: string; review: string; saved: string; retry: string; missed: string }> = {
+  en: { failed: "I couldn't finish that. Please try again.", review: "I've prepared that for review. Check it in the chat and confirm it there.", saved: 'Saved.', retry: "I couldn't understand that recording. Please try again.", missed: "I didn't catch that. Please say it again." },
+  hi: { failed: 'मैं समझ नहीं पाया। कृपया फिर से कोशिश करें।', review: 'लेन-देन समीक्षा के लिए तैयार है। कृपया चैट में देखकर पुष्टि करें।', saved: 'सेव हो गया।', retry: 'रिकॉर्डिंग समझ नहीं आई। कृपया फिर से बोलें।', missed: 'मैंने सुना नहीं। कृपया फिर से बोलें।' },
+  'hi-Latn': { failed: 'Main samajh nahi paaya. Please dobara try kijiye.', review: 'Transaction review ke liye ready hai. Chat mein dekh kar confirm kijiye.', saved: 'Save ho gaya.', retry: 'Recording samajh nahi aayi. Please dobara boliye.', missed: 'Maine suna nahi. Please dobara boliye.' },
+  ar: { failed: 'لم أتمكن من الفهم. يرجى المحاولة مرة أخرى.', review: 'المعاملة جاهزة للمراجعة. يرجى تأكيدها في المحادثة.', saved: 'تم الحفظ.', retry: 'لم أفهم التسجيل. يرجى التحدث مرة أخرى.', missed: 'لم أسمع ذلك. يرجى الإعادة.' },
 }
 
-function inferLanguage(text: string): CaptureLanguage {
-  if (/[\u0900-\u097f]/.test(text)) return 'hi'
-  if (/[\u0b80-\u0bff]/.test(text)) return 'ta'
-  // Urdu and Arabic share a script; these letters only occur in Urdu.
-  if (/[\u0679\u0688\u0691\u06ba\u06be\u06c1\u06d2]/.test(text)) return 'ur'
-  if (/[\u0600-\u06ff]/.test(text)) return 'ar'
-  return 'auto'
-}
-
-function responseForSpeech(response: CaptureResponse | null, language: CaptureLanguage) {
-  const selected = language === 'auto' ? inferLanguage(response?.assistant_message ?? '') : language
-  if (!response) return selected === 'hi' ? 'मैं समझ नहीं पाया। कृपया फिर से कोशिश करें।' : selected === 'ta' ? 'என்னால் புரிந்துகொள்ள முடியவில்லை. மீண்டும் முயற்சிக்கவும்.' : selected === 'ur' ? 'میں سمجھ نہیں سکا۔ براہ کرم دوبارہ کوشش کریں۔' : selected === 'ar' ? 'لم أتمكن من الفهم. يرجى المحاولة مرة أخرى.' : "I couldn't finish that. Please try again."
+function responseForSpeech(response: CaptureResponse | null, language: ReplyLanguage) {
+  if (!response) return PHRASES[language].failed
   if (response.needs_clarification) return response.assistant_message
-  if (response.awaiting_confirmation) {
-    if (selected === 'hi') return 'लेन-देन समीक्षा के लिए तैयार है। कृपया चैट में प्रस्ताव देखें और पुष्टि करें।'
-    if (selected === 'ta') return 'பரிவர்த்தனை மதிப்பாய்வுக்குத் தயாராக உள்ளது. அரட்டையில் உள்ள முன்மொழிவைப் பார்த்து உறுதிப்படுத்துங்கள்.'
-    if (selected === 'ur') return 'لین دین جائزے کے لیے تیار ہے۔ براہ کرم چیٹ میں تجویز دیکھ کر تصدیق کریں۔'
-    if (selected === 'ar') return 'المعاملة جاهزة للمراجعة. يرجى مراجعة الاقتراح في المحادثة وتأكيده.'
-    return "I've prepared that transaction for review. Please check the proposal in the chat and confirm it there."
-  }
-  if (response.status === 'completed' && selected !== 'auto') {
-    if (selected === 'hi') return 'लेन-देन सफलतापूर्वक सेव हो गया।'
-    if (selected === 'ta') return 'பரிவர்த்தனை வெற்றிகரமாகச் சேமிக்கப்பட்டது.'
-    if (selected === 'ar') return 'تم حفظ المعاملة بنجاح.'
-    return 'لین دین کامیابی سے محفوظ ہو گیا ہے۔'
-  }
+  if (response.awaiting_confirmation) return PHRASES[language].review
+  if (response.kind !== 'answer' && response.status === 'completed') return PHRASES[language].saved
   return response.assistant_message
 }
 
@@ -67,7 +52,10 @@ export function VoiceModeDialog({ isOpen, onClose, onTranscribe, onSend }: Voice
   const [heardText, setHeardText] = useState('')
   const [replyText, setReplyText] = useState('')
   const [error, setError] = useState('')
-  const [language, setLanguage] = useState<CaptureLanguage>('auto')
+  const { user } = useAuth()
+  const language: ReplyLanguage = user?.reply_language ?? 'en'
+  // Recordings in Hindi or Arabic transcribe best with a hint; otherwise let it detect.
+  const hearing: CaptureLanguage = language === 'hi' || language === 'ar' ? language : 'auto'
   const phaseRef = useRef<VoicePhase>('starting')
   const activeRef = useRef(false)
   const startingRef = useRef(false)
@@ -203,8 +191,7 @@ export function VoiceModeDialog({ isOpen, onClose, onTranscribe, onSend }: Voice
 
     updatePhase('speaking')
     const utterance = new SpeechSynthesisUtterance(text)
-    const selected = language === 'auto' ? inferLanguage(text) : language
-    utterance.lang = selected === 'auto' ? 'en-IN' : SPEECH_LANGUAGES[selected]
+    utterance.lang = SPEECH_LANGUAGES[language]
     utterance.rate = 1
     utterance.onend = () => { if (activeRef.current) void startListening() }
     utterance.onerror = () => { if (activeRef.current) void startListening() }
@@ -214,7 +201,7 @@ export function VoiceModeDialog({ isOpen, onClose, onTranscribe, onSend }: Voice
   async function processTurn(blob: Blob) {
     if (!activeRef.current) return
     if (!blob.size) {
-      speak("I didn't catch that. Please say it again.")
+      speak(PHRASES[language].missed)
       return
     }
     if (blob.size > MAX_AUDIO_BYTES) {
@@ -224,24 +211,23 @@ export function VoiceModeDialog({ isOpen, onClose, onTranscribe, onSend }: Voice
 
     try {
       updatePhase('transcribing')
-      const transcript = (await callbacksRef.current.onTranscribe(transcriptFile(blob), language)).trim()
+      const transcript = (await callbacksRef.current.onTranscribe(transcriptFile(blob), hearing)).trim()
       if (!activeRef.current) return
       if (!transcript) {
-        speak("I didn't catch that. Please say it again.")
+        speak(PHRASES[language].missed)
         return
       }
 
       setHeardText(transcript)
       updatePhase('thinking')
-      const responseLanguage = language === 'auto' ? inferLanguage(transcript) : language
-      const response = await callbacksRef.current.onSend(transcript, responseLanguage)
+      const response = await callbacksRef.current.onSend(transcript)
       if (!activeRef.current) return
-      speak(responseForSpeech(response, responseLanguage))
+      speak(responseForSpeech(response, language))
     } catch (turnError) {
       if (!activeRef.current) return
       const message = turnError instanceof Error ? turnError.message : 'Voice capture failed. Please try again.'
       setError(message)
-      speak(language === 'hi' ? 'रिकॉर्डिंग समझ नहीं आई। कृपया फिर से बोलें।' : language === 'ta' ? 'பதிவைப் புரிந்துகொள்ள முடியவில்லை. மீண்டும் பேசவும்.' : language === 'ur' ? 'ریکارڈنگ سمجھ نہیں آئی۔ براہ کرم دوبارہ بولیں۔' : language === 'ar' ? 'لم أفهم التسجيل. يرجى التحدث مرة أخرى.' : "I couldn't understand that recording. Please try again.")
+      speak(PHRASES[language].retry)
     }
   }
 
@@ -290,16 +276,7 @@ export function VoiceModeDialog({ isOpen, onClose, onTranscribe, onSend }: Voice
                 <h2 id="voice-mode-title" className="mt-7 text-xl font-semibold tracking-tight">Voice mode</h2>
         <p aria-live="polite" className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">{status}</p>
 
-        <label className="mt-5 flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-1.5 text-left dark:border-zinc-700">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">Language</span>
-          <select value={language} onChange={(event) => setLanguage(event.target.value as CaptureLanguage)} disabled={phase !== 'listening' && phase !== 'error'} className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none dark:bg-zinc-900">
-            <option value="auto">Auto detect</option>
-            <option value="hi">हिन्दी · Hindi</option>
-            <option value="ta">தமிழ் · Tamil</option>
-            <option value="ur">اردو · Urdu</option>
-            <option value="ar">العربية · Arabic</option>
-          </select>
-        </label>
+        <p className="mt-5 text-xs text-zinc-500 dark:text-zinc-400">Replies in {REPLY_LANGUAGES.find((item) => item.id === language)?.label}. Change it in Settings.</p>
 
         <div className="my-8 flex h-10 items-center justify-center gap-1.5" aria-hidden="true">
           {Array.from({ length: 9 }, (_, index) => <span key={index} className={`w-1 rounded-full bg-zinc-300 transition-all dark:bg-zinc-600 ${phase === 'listening' || phase === 'speaking' ? 'animate-pulse-soft' : ''}`} style={{ height: `${12 + ((index * 13) % 25)}px`, animationDelay: `${index * 90}ms` }} />)}

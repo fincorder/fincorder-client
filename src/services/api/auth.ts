@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { AuthSession, RegisterPayload, LoginPayload, AuthUser } from '../../types/auth'
+import type { AuthSession, RegisterPayload, LoginPayload, AuthUser, ReplyLanguage } from '../../types/auth'
 
 export function login(payload: LoginPayload) {
   return apiRequest<AuthSession>('/auth/login', { method: 'POST', body: JSON.stringify(payload) })
@@ -13,7 +13,7 @@ export function getMe() {
   return apiRequest<AuthUser>('/auth/me')
 }
 
-export function updateProfile(name?: string, preferences?: { review_transactions?: boolean; timezone?: string }) {
+export function updateProfile(name?: string, preferences?: { review_transactions?: boolean; timezone?: string; reply_language?: ReplyLanguage }) {
   return apiRequest<AuthUser>('/auth/me', { method: 'PATCH', body: JSON.stringify({ name, ...preferences }) })
 }
 

@@ -2,7 +2,8 @@ import { Check, ChevronDown, Loader2, Pencil, Plus } from 'lucide-react'
 import { formatDay, formatMoney } from '../../lib/format'
 import { useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../../services/api/client'
-import { createAccount, createCategory, createPerson, getAccounts, getCategories, getPeople } from '../../services/api/resources'
+import { createAccount, createCategory, createPerson } from '../../services/api/resources'
+import { loadResources } from '../../hooks/useResources'
 import type { Account, Category, Person } from '../../types/resources'
 import type { TransactionProposal, TransactionType } from '../../types/capture'
 
@@ -13,6 +14,7 @@ interface TransactionProposalCardProps {
   isSubmitting?: boolean
   status?: string
   onSave?: (transactions: TransactionProposal[]) => void
+  onUndo?: () => void
 }
 
 interface EntityComboboxProps {
@@ -85,7 +87,7 @@ function EntityCombobox({ label, value, options, placeholder, onChange, onCreate
   </div>
 }
 
-export function TransactionProposalCard({ transactions, onConfirm, onReject, onSave, status = 'awaiting_confirmation', isSubmitting = false }: TransactionProposalCardProps) {
+export function TransactionProposalCard({ transactions, onConfirm, onReject, onSave, onUndo, status = 'awaiting_confirmation', isSubmitting = false }: TransactionProposalCardProps) {
   const canReview = status === 'awaiting_confirmation'
   const [drafts, setDrafts] = useState(transactions)
   const [isEditing, setIsEditing] = useState(false)
@@ -99,8 +101,8 @@ export function TransactionProposalCard({ transactions, onConfirm, onReject, onS
   useEffect(() => {
     if (!canReview) return
     let mounted = true
-    Promise.all([getAccounts(), getCategories(), getPeople()])
-      .then(([nextAccounts, nextCategories, nextPeople]) => { if (mounted) { setAccounts(nextAccounts); setCategories(nextCategories); setPeople(nextPeople) } })
+    loadResources()
+      .then((next) => { if (mounted) { setAccounts(next.accounts); setCategories(next.categories); setPeople(next.people) } })
       .catch((requestError) => { if (mounted) setResourceError(requestError instanceof ApiError ? requestError.message : 'Could not load your options.') })
       .finally(() => { if (mounted) setIsLoadingResources(false) })
     return () => { mounted = false }
@@ -153,13 +155,15 @@ export function TransactionProposalCard({ transactions, onConfirm, onReject, onS
     <div className="flex items-center justify-between gap-2 px-4 pt-3">
       <p className={['flex items-center gap-1.5 text-xs font-medium', status === 'completed' ? 'text-emerald-600 dark:text-emerald-400' : 'text-zinc-500 dark:text-zinc-400'].join(' ')}>{status === 'completed' && <Check size={13} strokeWidth={2.5} />}{statusLabel}</p>
       {canReview && <button type="button" disabled={isSubmitting} onClick={() => setIsEditing((current) => !current)} className="btn btn-ghost h-7 px-2 text-xs"><Pencil size={12} /> {isEditing ? 'Done editing' : 'Edit'}</button>}
+      {status === 'completed' && onUndo && <button type="button" disabled={isSubmitting} onClick={onUndo} className="btn btn-ghost h-7 px-2 text-xs">Undo</button>}
     </div>
 
     <div className={['divide-y divide-zinc-100 px-4 dark:divide-zinc-800', isDone ? 'opacity-70' : ''].join(' ')}>
       {resourceError && isEditing && <p className="alert-error my-2">{resourceError}</p>}
       {drafts.map((transaction, index) => {
         const isCredit = transaction.direction === 'credit'
-        const title = transaction.description || (transaction.type ? typeLabels[transaction.type] : 'Transaction')
+        const personTitle = transaction.person && ({ lend: `Lent to ${transaction.person}`, borrow: `Borrowed from ${transaction.person}`, repayment: isCredit ? `Repaid by ${transaction.person}` : `Repaid to ${transaction.person}` } as Record<string, string>)[transaction.type ?? '']
+        const title = transaction.description || personTitle || (transaction.type ? typeLabels[transaction.type] : 'Transaction')
         const details = [transaction.type && typeLabels[transaction.type], transaction.category, transaction.account, transaction.person, transaction.transaction_date && formatDay(dateInputValue(transaction.transaction_date))].filter(Boolean)
         return <div key={`${transaction.transaction_id ?? 'new'}-${index}`} className="py-3">
           {transaction.operation !== 'create' && <p className="mb-1 text-xs font-medium text-amber-600 dark:text-amber-400">{transaction.operation === 'delete' ? 'Remove this transaction' : 'Change an existing transaction'}</p>}

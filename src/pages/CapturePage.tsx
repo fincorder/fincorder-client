@@ -2,12 +2,19 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useSearchParams } from 'react-router-dom'
 import { Loader2, PanelLeft, SquarePen } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
-import { ChatComposer } from '../components/capture/ChatComposer'
+import { ChatComposer, type ComposerHandle } from '../components/capture/ChatComposer'
+import { ChatHome } from '../components/capture/ChatHome'
+import { SuggestionRow } from '../components/capture/SuggestionRow'
+import { ComposerContext } from '../context/ComposerContext'
+import { useOnboarding } from '../hooks/useOnboarding'
 import { VoiceModeDialog } from '../components/capture/VoiceModeDialog'
 import { ConversationSidebar } from '../components/capture/ConversationSidebar'
 import { MessageBubble } from '../components/capture/MessageBubble'
 import { ApiError } from '../services/api/client'
-import { captureTransaction, confirmCapture, getConversationFinancialEvents, getConversationMessages, rejectCapture, saveCaptureDraft, transcribeCaptureAudio } from '../services/api/capture'
+import { captureTransaction, confirmCapture, fillDraft, getConversationFinancialEvents, getConversationMessages, rejectCapture, saveCaptureDraft, transcribeCaptureAudio, undoCapture } from '../services/api/capture'
+import { loadResources } from '../hooks/useResources'
+import { getSuggestions, notifyInboxChanged, type Suggestion } from '../services/api/agent'
+import { formatMoney } from '../lib/format'
 import { useAuth } from '../context/AuthContext'
 import { archiveConversation, createConversation, getConversations, updateConversation } from '../services/api/conversations'
 import type { CaptureLanguage, CaptureMessage, CaptureResponse, TransactionProposal } from '../types/capture'
@@ -17,7 +24,6 @@ const ACTIVE_CONVERSATION_KEY = 'fincorder_active_conversation'
 const PAGE_SIZE = 30
 const LOAD_OLDER_THRESHOLD = 160
 
-const EXAMPLES = ['Spent 45 on lunch today', 'Lent Rahul 500 yesterday', 'How much did I spend this month?', 'Who owes me money?']
 
 type ScrollIntent = { kind: 'bottom'; smooth: boolean } | { kind: 'keep'; height: number; top: number } | null
 
@@ -41,7 +47,7 @@ async function loadMessagePage(conversationId: string, before?: string): Promise
         role: message.role as CaptureMessage['role'],
         content: message.content,
         card: message.card,
-        ...(event ? { proposal: event.extracted_data?.transactions, financialEventId: event.id, captureStatus: event.status, revision: event.revision } : {}),
+        ...(event ? { proposal: event.extracted_data?.transactions, financialEventId: event.id, captureStatus: event.status, revision: event.revision, missingFields: event.missing_fields ?? [] } : {}),
       }
     })
 }
@@ -67,7 +73,14 @@ export function CapturePage() {
   const [voiceSessionId, setVoiceSessionId] = useState(0)
   const [proposalSubmittingId, setProposalSubmittingId] = useState<string>()
   const [error, setError] = useState('')
+  // Entries saved in this session can be undone; the toast offers it right after saving.
+  const [undoable, setUndoable] = useState<Set<string>>(() => new Set())
+  const [toast, setToast] = useState<{ eventId: string; text: string }>()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<ComposerHandle>(null)
+  const onboarding = useOnboarding(user?.id)
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  const [suggestionsVersion, setSuggestionsVersion] = useState(0)
   const scrollIntent = useRef<ScrollIntent>(null)
   // Messages loaded for a conversation the user has since left are dropped.
   const activeLoad = useRef<string | undefined>(undefined)
@@ -129,7 +142,47 @@ export function CapturePage() {
     scrollIntent.current = null
     if (intent.kind === 'keep') element.scrollTop = element.scrollHeight - intent.height + intent.top
     else element.scrollTo({ top: element.scrollHeight, behavior: intent.smooth ? 'smooth' : 'auto' })
-  }, [messages, isSending, isLoadingMessages])
+  }, [messages, isSending, isLoadingMessages, toast])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(undefined), 6000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  // "Ask your agent" links from the Plan page arrive as ?ask=... and are sent once.
+  const askedRef = useRef(false)
+  const ask = searchParams.get('ask')
+  useEffect(() => {
+    if (!ask || askedRef.current || isConversationsLoading) return
+    askedRef.current = true
+    window.history.replaceState(null, '', '/app')
+    selectConversation(undefined)
+    void handleSend(ask)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, isConversationsLoading])
+
+  // Next-best prompts from the user's data; refreshed after every reply.
+  useEffect(() => {
+    let active = true
+    getSuggestions().then((result) => { if (active) setSuggestions(result.suggestions) }).catch(() => undefined)
+    return () => { active = false }
+  }, [suggestionsVersion])
+
+  // Right after saving something, the most useful follow-up is about that category.
+  const lastCategory = [...messages].reverse().find((message) => message.proposal?.length && message.captureStatus === 'completed')?.proposal?.[0]?.category
+  // Until onboarding is done, the next step stays one tap away even mid-conversation.
+  const onboardingChip = !onboarding.done.includes('ask')
+    ? { label: 'How much did I spend today?', prompt: 'How much did I spend today?', send: true }
+    : !onboarding.done.includes('plan') ? { label: 'Help me save 2,000 by June', prompt: 'Help me save 2,000 by June', send: true } : null
+  const shownSuggestions = [
+    ...(onboarding.done.includes('log') && onboardingChip ? [onboardingChip] : []),
+    ...(lastCategory ? [{ label: `${lastCategory} this month?`, prompt: `How much have I spent on ${lastCategory} this month?`, send: true }] : []),
+    ...suggestions,
+  ].filter((item, index, all) => all.findIndex((other) => other.label === item.label) === index).slice(0, 4)
+
+  // Warm the account/category/people cache so tap-to-fill choices appear instantly.
+  useEffect(() => { void loadResources().catch(() => undefined) }, [])
 
   const loadOlder = useCallback(async () => {
     const element = scrollRef.current
@@ -222,8 +275,51 @@ export function CapturePage() {
       const response = await confirmCapture(eventId, transactions, revision)
       setMessages((current) => current.map((message) => message.financialEventId === eventId ? { ...message, content: response.assistant_message, proposal: transactions, captureStatus: response.status, revision: response.revision } : message))
       if (resumeEventId === eventId) setResumeEventId(undefined)
+      if (response.status === 'completed' && transactions.every((t) => t.operation === 'create')) setUndoable((current) => new Set(current).add(eventId))
+      if (response.status === 'completed') onboarding.complete('log')
     } catch (requestError) {
       setError(requestError instanceof ApiError ? requestError.message : 'Could not save this transaction.')
+    } finally {
+      setProposalSubmittingId(undefined)
+    }
+  }
+
+  function announceSaved(eventId: string, transactions: TransactionProposal[]) {
+    setUndoable((current) => new Set(current).add(eventId))
+    const first = transactions[0]
+    const label = transactions.length > 1 ? `${transactions.length} transactions` : `${first?.description || first?.category || 'Transaction'}${first?.amount ? ` · ${formatMoney(first.amount, first.currency || 'INR')}` : ''}`
+    // The toast takes room above the composer: keep the latest message in view.
+    scrollIntent.current = { kind: 'bottom', smooth: true }
+    setToast({ eventId, text: `Saved ${label}` })
+  }
+
+  async function handleFill(eventId: string, field: 'account' | 'category' | 'person', value: string) {
+    const message = messages.find((item) => item.financialEventId === eventId)
+    if (!message) return
+    setProposalSubmittingId(eventId)
+    setError('')
+    try {
+      const response = await fillDraft(eventId, field, value, message.revision ?? 1)
+      setMessages((current) => current.map((item) => item.financialEventId === eventId ? { ...item, content: response.assistant_message, proposal: response.proposed_transactions, captureStatus: response.status, revision: response.revision, missingFields: response.missing_fields } : item))
+      if (resumeEventId === eventId) setResumeEventId(undefined)
+      if (response.status === 'completed') { announceSaved(eventId, response.proposed_transactions); onboarding.complete('log') }
+    } catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError.message : 'Could not update this draft.')
+    } finally {
+      setProposalSubmittingId(undefined)
+    }
+  }
+
+  async function handleUndo(eventId: string) {
+    setProposalSubmittingId(eventId)
+    setError('')
+    setToast((current) => current?.eventId === eventId ? undefined : current)
+    try {
+      const response = await undoCapture(eventId)
+      setMessages((current) => current.map((item) => item.financialEventId === eventId ? { ...item, content: response.assistant_message, captureStatus: response.status, revision: response.revision } : item))
+      setUndoable((current) => { const next = new Set(current); next.delete(eventId); return next })
+    } catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError.message : 'Could not undo this entry.')
     } finally {
       setProposalSubmittingId(undefined)
     }
@@ -275,15 +371,23 @@ export function CapturePage() {
           content: response.assistant_message,
           ...(response.kind === 'answer'
             ? { card: response.card }
-            : { proposal: response.proposed_transactions, financialEventId: response.financial_event_id ?? undefined, captureStatus: response.status, revision: response.revision }),
+            : { proposal: response.proposed_transactions, financialEventId: response.financial_event_id ?? undefined, captureStatus: response.status, revision: response.revision, missingFields: response.missing_fields }),
         },
       ])
 
+      if (response.kind !== 'answer' && response.status === 'completed' && response.financial_event_id && response.proposed_transactions.every((t) => t.operation === 'create')) {
+        announceSaved(response.financial_event_id, response.proposed_transactions)
+      }
       const currentConversation = conversations.find((conversation) => conversation.id === resolvedConversationId)
       if (!currentConversation || currentConversation.title === 'New Chat' || !currentConversation.title) {
         await updateConversation(resolvedConversationId, getConversationTitle(content)).catch(() => undefined)
       }
       void getConversations().then(setConversations).catch(() => undefined)
+      // A save can trip a budget alert; an answer can create a proposal. Refresh the Plan badge.
+      notifyInboxChanged()
+      setSuggestionsVersion((version) => version + 1)
+      if (response.kind === 'answer') onboarding.complete(response.card && ['proposal', 'afford', 'budgets', 'goal'].includes(response.card.kind) ? 'plan' : 'ask')
+      else if (response.status === 'completed') onboarding.complete('log')
       return response
     } catch (requestError) {
       setRetryContent(content)
@@ -337,6 +441,7 @@ export function CapturePage() {
           onClose={() => setIsSidebarOpen(false)}
         />
 
+        <ComposerContext.Provider value={{ fill: (text) => composerRef.current?.fill(text), send: (text) => { void handleSend(text) } }}>
         <section className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-1 border-b border-zinc-200/80 px-3 dark:border-zinc-800">
             <button type="button" aria-label="Show chats" onClick={() => setIsSidebarOpen(true)} className="icon-btn lg:hidden"><PanelLeft size={17} /></button>
@@ -350,20 +455,12 @@ export function CapturePage() {
               {isLoadingOlder && <div className="flex justify-center pb-4"><Loader2 size={16} className="animate-spin text-zinc-400" /></div>}
               {isLoadingMessages && <div className="flex flex-1 items-center justify-center"><Loader2 size={20} className="animate-spin text-zinc-400" /></div>}
 
-              {isEmpty && (
-                <div className="flex flex-1 flex-col items-center justify-center pb-10 text-center">
-                  <h2 className="text-2xl font-semibold tracking-tight">{firstName ? `Hi ${firstName}, what happened today?` : 'What happened today?'}</h2>
-                  <p className="mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">Tell me what you spent, lent or received, or ask about your money. English, Hindi, Tamil, Urdu or Arabic all work.</p>
-                  <div className="mt-6 flex max-w-lg flex-wrap justify-center gap-2">
-                    {EXAMPLES.map((example) => <button key={example} type="button" disabled={isSending} onClick={() => void handleSend(example)} className="rounded-full border border-zinc-200 px-3.5 py-1.5 text-[13px] text-zinc-600 transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">{example}</button>)}
-                  </div>
-                </div>
-              )}
+              {isEmpty && <ChatHome firstName={firstName} done={onboarding.done} finished={onboarding.finished} onDismiss={onboarding.dismiss} />}
 
               {!isLoadingMessages && messages.length > 0 && (
                 <div className="space-y-6">
                   {!hasOlder && <p className="text-center text-xs text-zinc-400">Start of this chat</p>}
-                  {messages.map((message, index) => <MessageBubble key={message.id} message={message} isLatest={index === messages.length - 1} onConfirmProposal={(eventId, transactions) => void handleConfirmProposal(eventId, transactions)} onRejectProposal={(eventId) => void handleRejectProposal(eventId)} isProposalSubmitting={message.financialEventId === proposalSubmittingId} onSaveDraft={(eventId, transactions) => void handleSaveDraft(eventId, transactions)} onResume={setResumeEventId} isResuming={message.financialEventId === resumeEventId} />)}
+                  {messages.map((message, index) => <MessageBubble key={message.id} message={message} isLatest={index === messages.length - 1} onConfirmProposal={(eventId, transactions) => void handleConfirmProposal(eventId, transactions)} onRejectProposal={(eventId) => void handleRejectProposal(eventId)} isProposalSubmitting={message.financialEventId === proposalSubmittingId} onSaveDraft={(eventId, transactions) => void handleSaveDraft(eventId, transactions)} onResume={setResumeEventId} isResuming={message.financialEventId === resumeEventId} onFill={(eventId, field, value) => void handleFill(eventId, field, value)} onUndo={message.financialEventId && undoable.has(message.financialEventId) ? (eventId) => void handleUndo(eventId) : undefined} />)}
                   {isSending && <div className="flex gap-1 py-2" aria-label="Fincorder is thinking"><span className="size-1.5 animate-pulse-soft rounded-full bg-zinc-400" /><span className="size-1.5 animate-pulse-soft rounded-full bg-zinc-400 [animation-delay:150ms]" /><span className="size-1.5 animate-pulse-soft rounded-full bg-zinc-400 [animation-delay:300ms]" /></div>}
                 </div>
               )}
@@ -372,6 +469,12 @@ export function CapturePage() {
 
           <div className="shrink-0 px-4 pb-4 sm:px-6">
             <div className="mx-auto w-full max-w-3xl">
+              {toast && (
+                <div role="status" className="mb-2 flex animate-message-in items-center justify-between gap-3 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-lg dark:bg-zinc-100 dark:text-zinc-900">
+                  <span className="min-w-0 truncate">{toast.text}</span>
+                  <button type="button" disabled={proposalSubmittingId === toast.eventId} onClick={() => void handleUndo(toast.eventId)} className="shrink-0 font-semibold underline-offset-2 hover:underline">Undo</button>
+                </div>
+              )}
               {(error || retryContent || resumeEventId) && (
                 <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                   {error && <span className="text-red-600 dark:text-red-400">{error}</span>}
@@ -379,11 +482,13 @@ export function CapturePage() {
                   {resumeEventId && <span className="text-zinc-500 dark:text-zinc-400">Replying to a draft · <button type="button" onClick={() => setResumeEventId(undefined)} className="font-medium text-zinc-900 underline underline-offset-2 dark:text-zinc-100">start something new</button></span>}
                 </div>
               )}
-              <ChatComposer disabled={isSending || isLoadingMessages || Boolean(proposalSubmittingId)} onSend={handleSend} onTranscribe={handleTranscribe} onVoiceMode={openVoiceMode} />
+              {!isEmpty && <SuggestionRow suggestions={shownSuggestions} disabled={isSending} />}
+              <ChatComposer ref={composerRef} disabled={isSending || isLoadingMessages || Boolean(proposalSubmittingId)} onSend={handleSend} onTranscribe={handleTranscribe} onVoiceMode={openVoiceMode} />
               <p className="mt-2 text-center text-[11px] text-zinc-400">{user?.review_transactions === false ? 'Auto-save is on. Change it in Settings.' : 'Nothing is saved until you confirm.'}</p>
             </div>
           </div>
         </section>
+        </ComposerContext.Provider>
       </div>
       <VoiceModeDialog key={voiceSessionId} isOpen={isVoiceModeOpen} onClose={() => setIsVoiceModeOpen(false)} onTranscribe={handleTranscribe} onSend={handleSend} />
     </AppShell>
